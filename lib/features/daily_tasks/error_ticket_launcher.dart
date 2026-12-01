@@ -9,6 +9,7 @@ import '../../data/services/error_alarm_service.dart';
 import '../../data/services/error_ticket_service.dart';
 import '../maintenance/screens/maintenance_map_screen.dart';
 import 'screens/custom_task_execution_screen.dart';
+import 'screens/spv_task_dispatcher_screen.dart';
 import 'screens/teknisi_daily_tasks_screen.dart';
 
 class ErrorTicketLauncher {
@@ -32,10 +33,11 @@ class ErrorTicketLauncher {
     String userNama, {
     void Function(String pesan, bool sukses)? onMessage,
     bool onlyError = true,
+    bool allowReclaimOwn = false,
   }) async {
     if ((onlyError && task.kategori != 'error') ||
         !task.isOpenHandover ||
-        DailyTaskService.isAssignedTo(task, userNama)) {
+        (!allowReclaimOwn && DailyTaskService.isAssignedTo(task, userNama))) {
       return task;
     }
 
@@ -79,12 +81,18 @@ class ErrorTicketLauncher {
     if (_isOpening) return;
     _isOpening = true;
     try {
-      if (user.role != UserRole.petugas) {
+      final isSpv = user.role == UserRole.supervisor;
+      final isHo = user.role == UserRole.ho;
+      if (isHo) {
         AuthRepository.navigatorKey.currentState?.push(
           MaterialPageRoute(builder: (_) => const MaintenanceMapScreen()),
         );
         return;
       }
+
+      Widget fallbackScreen() => isSpv
+          ? const SpvTaskDispatcherScreen()
+          : const TeknisiDailyTasksScreen();
 
       final hasSpecificId = cleanId.isNotEmpty;
       final tickets = await ErrorTicketService.fetchOpen();
@@ -102,7 +110,7 @@ class ErrorTicketLauncher {
           for (final t in cached) {
             if (t.id == cleanId &&
                 !t.isCompleted &&
-                DailyTaskService.isAssignedTo(t, user.nama)) {
+                (isSpv || DailyTaskService.isAssignedTo(t, user.nama))) {
               target = t;
               break;
             }
@@ -114,7 +122,7 @@ class ErrorTicketLauncher {
 
       if (target == null) {
         AuthRepository.navigatorKey.currentState?.push(
-          MaterialPageRoute(builder: (_) => const TeknisiDailyTasksScreen()),
+          MaterialPageRoute(builder: (_) => fallbackScreen()),
         );
         if (hasSpecificId) {
           _showSnack('Tiket sudah ditangani teknisi lain.', sukses: false);
@@ -128,11 +136,12 @@ class ErrorTicketLauncher {
       final claimed = await ensureClaimed(
         target,
         user.nama,
+        allowReclaimOwn: isSpv,
         onMessage: (pesan, sukses) => _showSnack(pesan, sukses: sukses),
       );
       if (claimed == null) {
         AuthRepository.navigatorKey.currentState?.push(
-          MaterialPageRoute(builder: (_) => const TeknisiDailyTasksScreen()),
+          MaterialPageRoute(builder: (_) => fallbackScreen()),
         );
         return;
       }

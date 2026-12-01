@@ -13,6 +13,7 @@ import '../../../data/services/daily_task_service.dart';
 import '../../../data/services/storage_service.dart';
 import '../../../data/services/error_ticket_service.dart';
 import '../../../data/services/location_service.dart';
+import '../error_ticket_launcher.dart';
 import '../widgets/ad_hoc_task_dialog.dart';
 import '../widgets/spv_task_card.dart';
 import '../widgets/task_handover_dialog.dart';
@@ -183,6 +184,59 @@ class _SpvTaskDispatcherScreenState extends State<SpvTaskDispatcherScreen> {
     }
   }
 
+  Future<void> _kerjakanErrorTask(
+    DailyTaskModel task, {
+    required bool isAssignedToMe,
+  }) async {
+    final colors = TiketColors.of(context);
+    final spvNama = AuthRepository.instance.currentUser?.nama.trim() ?? '';
+    DailyTaskModel target = task;
+    if (task.isOpenHandover && spvNama.isNotEmpty) {
+      final claimed = await ErrorTicketLauncher.ensureClaimed(
+        task,
+        spvNama,
+        allowReclaimOwn: true,
+        onMessage: (pesan, sukses) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(pesan),
+              backgroundColor: sukses ? colors.ok : colors.danger,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        },
+      );
+      if (!mounted) return;
+      if (claimed == null) {
+        _loadTasks();
+        return;
+      }
+      target = claimed;
+    } else if (!isAssignedToMe && spvNama.isNotEmpty) {
+      final ok = await DailyTaskService.transferTask(
+        task: task,
+        keTeknisi: spvNama,
+        alasan: 'Ditangani SPV',
+        olehSiapa: task.teknisiNama,
+      );
+      if (!mounted) return;
+      if (ok) {
+        target = DailyTaskService.getCachedTasksLocally()
+                .where((item) => item.id == task.id)
+                .firstOrNull ??
+            task.copyWith(teknisiNama: spvNama);
+      }
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CustomTaskExecutionScreen(task: target),
+      ),
+    );
+    _loadTasks();
+  }
+
   Future<void> _alihkanTugas(DailyTaskModel task) async {
     final colors = TiketColors.of(context);
     final spv = AuthRepository.instance.currentUser;
@@ -196,11 +250,17 @@ class _SpvTaskDispatcherScreenState extends State<SpvTaskDispatcherScreen> {
       tombolLabel: 'Alihkan Sekarang',
       teknisiOptions: _technicians.where((t) => !DailyTaskService.isAssignedTo(task, t)).toList(),
       onSubmit: (alasan, penerus) async {
+        // Catat teknisi pemilik sebelumnya sebagai asal peralihan, bukan nama SPV.
+        final dariTeknisi = task.teknisiNama.trim().isNotEmpty
+            ? task.teknisiNama.trim()
+            : (task.handoverDari?.trim().isNotEmpty == true
+                ? task.handoverDari!.trim()
+                : (spv?.nama ?? 'SPV'));
         final ok = await DailyTaskService.transferTask(
           task: task,
           keTeknisi: penerus,
           alasan: alasan,
-          olehSiapa: spv?.nama ?? 'SPV',
+          olehSiapa: dariTeknisi,
         );
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -1874,7 +1934,7 @@ class _SpvTaskDispatcherScreenState extends State<SpvTaskDispatcherScreen> {
                         final isErrorTask = t.kategori == ErrorTicketService.kategori;
                         final currentUser = AuthRepository.instance.currentUser;
                         final isAssignedToMe = currentUser != null && DailyTaskService.isAssignedTo(t, currentUser.nama);
-                        final canKerjakan = isErrorTask && !t.isCompleted && isAssignedToMe;
+                        final canKerjakan = isErrorTask && !t.isCompleted;
 
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 8),
@@ -1885,14 +1945,7 @@ class _SpvTaskDispatcherScreenState extends State<SpvTaskDispatcherScreen> {
                             onHandover: t.isCompleted ? null : () => _alihkanTugas(t),
                             onDelete: t.isCompleted ? null : () => _hapusTugas(t),
                             onKerjakan: canKerjakan
-                                ? () async {
-                                    await Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => CustomTaskExecutionScreen(task: t),
-                                      ),
-                                    );
-                                    _loadTasks();
-                                  }
+                                ? () => _kerjakanErrorTask(t, isAssignedToMe: isAssignedToMe)
                                 : null,
                             onToggleExpand: () {
                               setState(() {

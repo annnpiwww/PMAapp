@@ -118,7 +118,7 @@ void main() {
       );
 
       expect(result, contains('1. Pengecoran kabel sensor - SL (bersama Budi)'));
-      expect(result, contains('(lanjutan dari Andi)'));
+      expect(result, contains('(pekerjaan belum selesai dari Andi)'));
     });
   });
 
@@ -250,7 +250,7 @@ void main() {
       expect(recap, contains('Serah Terima (belum selesai):'));
       expect(recap, contains('Andi → Budi, Material belum datang'));
       expect(recap, contains('Candra → terbuka, siapa pun boleh ambil'));
-      expect(recap, contains('[lanjutan dari Candra]'));
+      expect(recap, contains('[pekerjaan belum selesai dari Candra]'));
       // tugas bareng terhitung untuk pemilik dan pelaksananya
       expect(recap, contains('Andi : 1/1 selesai'));
       expect(recap, contains('Budi : 1/2 selesai'));

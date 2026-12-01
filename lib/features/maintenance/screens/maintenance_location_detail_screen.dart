@@ -8,6 +8,7 @@ import '../../../core/widgets/tiket/tiket.dart';
 import '../../../data/models/daily_task_model.dart';
 import '../../../data/models/error_report.dart';
 import '../../../data/models/maintenance_temuan_fix.dart';
+import '../../../data/models/user_model.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/services/daily_task_service.dart';
 import '../../../data/services/error_ticket_service.dart';
@@ -15,6 +16,7 @@ import '../../../data/services/maintenance_fix_service.dart';
 import '../../../data/services/maintenance_log_service.dart';
 import '../../../data/services/storage_service.dart';
 import '../../../data/services/whatsapp_report_service.dart';
+import '../../daily_tasks/error_ticket_launcher.dart';
 import '../../daily_tasks/screens/custom_task_execution_screen.dart';
 import '../widgets/temuan_fix_sheet.dart';
 import 'maintenance_map_screen.dart';
@@ -200,10 +202,70 @@ class _MaintenanceLocationDetailScreenState
     return '$d $m $y, $hh.$mm';
   }
 
+  Future<void> _openErrorTaskExecution(
+    DailyTaskModel task, {
+    required String currentUserName,
+    required bool isOwner,
+    required bool isSpv,
+  }) async {
+    DailyTaskModel target = task;
+    if (task.isOpenHandover && currentUserName.isNotEmpty) {
+      final claimed = await ErrorTicketLauncher.ensureClaimed(
+        task,
+        currentUserName,
+        allowReclaimOwn: isSpv,
+        onMessage: (pesan, sukses) {
+          if (!mounted) return;
+          final colors = TiketColors.of(context);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(pesan),
+              backgroundColor: sukses ? colors.ok : colors.danger,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        },
+      );
+      if (!mounted) return;
+      if (claimed == null) {
+        _loadErrorTickets();
+        return;
+      }
+      target = claimed;
+    } else if (!isOwner && isSpv && currentUserName.isNotEmpty) {
+      final ok = await DailyTaskService.transferTask(
+        task: task,
+        keTeknisi: currentUserName,
+        alasan: 'Ditangani SPV',
+        olehSiapa: task.teknisiNama,
+      );
+      if (!mounted) return;
+      if (ok) {
+        target = DailyTaskService.getCachedTasksLocally()
+                .where((item) => item.id == task.id)
+                .firstOrNull ??
+            task.copyWith(teknisiNama: currentUserName);
+      }
+    }
+
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CustomTaskExecutionScreen(task: target),
+      ),
+    );
+    if (mounted) {
+      _loadErrorTickets();
+    }
+  }
+
   Widget _buildErrorSection(TiketColors colors) {
-    final currentUserName = (AuthRepository.instance.currentUser?.nama ??
+    final currentUser = AuthRepository.instance.currentUser;
+    final currentUserName = (currentUser?.nama ??
             StorageService.getLastTechnicianName())
         .trim();
+    final isSpv = currentUser?.role == UserRole.supervisor ||
+        currentUser?.role == UserRole.ho;
 
     return Container(
       color: colors.canvas,
@@ -383,28 +445,40 @@ class _MaintenanceLocationDetailScreenState
                       ),
                     ),
                     const SizedBox(height: 12),
-                    if (isOwner)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: IntrinsicWidth(
-                          child: TiketPill(
-                            label: 'Kerjakan',
-                            kind: TiketPillKind.primary,
-                            height: 36,
-                            expand: false,
-                            onPressed: () async {
-                              await Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      CustomTaskExecutionScreen(task: t),
+                    if (isOwner || (isSpv && !t.isCompleted))
+                      Row(
+                        children: [
+                          if (!isOwner)
+                            Expanded(
+                              child: Text(
+                                t.isOpenHandover
+                                    ? 'Belum diambil teknisi'
+                                    : 'Ditangani ${t.teknisiNama}',
+                                style: TextStyle(
+                                  fontFamily: TiketType.fontFamily,
+                                  fontSize: 13,
+                                  color: colors.mute,
                                 ),
-                              );
-                              if (mounted) {
-                                _loadErrorTickets();
-                              }
-                            },
+                              ),
+                            )
+                          else
+                            const Spacer(),
+                          const SizedBox(width: 8),
+                          IntrinsicWidth(
+                            child: TiketPill(
+                              label: 'Kerjakan',
+                              kind: TiketPillKind.primary,
+                              height: 36,
+                              expand: false,
+                              onPressed: () => _openErrorTaskExecution(
+                                t,
+                                currentUserName: currentUserName,
+                                isOwner: isOwner,
+                                isSpv: isSpv,
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       )
                     else
                       Text(

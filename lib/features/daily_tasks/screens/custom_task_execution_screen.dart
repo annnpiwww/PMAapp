@@ -452,6 +452,7 @@ class _CustomTaskExecutionScreenState extends State<CustomTaskExecutionScreen> {
         judul: widget.task.judul,
         notes: _catatanCtrl.text.trim(),
         partners: widget.task.pesertaList,
+        handoverFrom: widget.task.isHandover ? widget.task.handoverDari : null,
       );
     }
 

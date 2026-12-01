@@ -1540,10 +1540,13 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
             final sb = StringBuffer();
             for (int i = 0; i < completed.length; i++) {
               final t = completed[i];
+              final handoverStr = t.isHandover
+                  ? ' (${DailyTaskService.handoverOriginLabel(t)})'
+                  : '';
               final timeStr = (t.jamSelesai != null && t.jamSelesai!.isNotEmpty)
                   ? ' (Selesai ${t.jamSelesai})'
                   : '';
-              sb.writeln('${i + 1}. ${t.judul}$timeStr');
+              sb.writeln('${i + 1}. ${t.judul}$handoverStr$timeStr');
             }
             rawSelesai = sb.toString().trim();
           }
@@ -1551,9 +1554,12 @@ class _CameraCaptureScreenState extends State<CameraCaptureScreen>
             final sb = StringBuffer();
             for (int i = 0; i < pending.length; i++) {
               final t = pending[i];
+              final posMeta = t.isHandover
+                  ? '${t.posName}, ${DailyTaskService.handoverOriginLabel(t)}'
+                  : t.posName;
               sb.writeln(
                 WhatsAppReportService.formatUnfinishedJob(
-                  '${t.judul} (${t.posName})',
+                  '${t.judul} ($posMeta)',
                   alasan: DailyTaskService.unfinishedReason(t),
                 ),
               );

@@ -30,15 +30,16 @@ class WhatsNewService {
 
   /// Diisi ulang tiap versi naik, bareng bump di pubspec.yaml.
   static const WhatsNewRelease current = WhatsNewRelease(
-    version: '2.0.145',
-    date: '28 November 2026',
+    version: '2.0.146',
+    date: '1 Desember 2026',
     features: [
-      'SPV bisa membuat tugas Backup Server. Lokasi diisi SPV, pekerjaannya otomatis: backup server, hapus foto, upload cloud & HDD',
+      'SPV kini bisa langsung mengambil dan menyelesaikan laporan error jika tidak ada teknisi yang tersedia',
+      'Daftar pekerjaan belum selesai dari Daily Task di Laporan Pulang dikunci agar tidak bisa diubah atau dihapus (teknisi cukup isi alasannya)',
     ],
     aiNote: null,
     mapNote: null,
     bugfix:
-        'Laporan tugas tidak lagi terkirim berkali-kali ke grup WhatsApp atau Telegram saat tombol ditekan lebih dari sekali',
+        'Peralihan tugas kini mencatat nama teknisi sebelumnya (bukan nama SPV) dan tampil dengan label "pekerjaan belum selesai dari ..." di laporan WA maupun kartu tugas',
   );
 
   /// `seen` kosong berarti aplikasi belum pernah mencatat versi di perangkat ini.

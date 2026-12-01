@@ -1681,19 +1681,38 @@ class DailyTaskService {
     return lokasi.trim();
   }
 
+  /// Label asal peralihan tugas untuk laporan WA & tampilan kartu.
+  static String handoverOriginLabel(DailyTaskModel task, {bool capitalize = false}) {
+    final dari = task.handoverDari?.trim() ?? '';
+    final prefix = capitalize ? 'Pekerjaan belum selesai' : 'pekerjaan belum selesai';
+    return dari.isNotEmpty ? '$prefix dari $dari' : prefix;
+  }
+
   /// Format mikro pelaporan per-task: Pure caption catatan teknisi (tanpa judul & tanpa prefiks)
   /// [partners] diisi kalau tugas dikerjakan bareng, mis. `['Budi']`.
-  static String formatPerTaskReport({String? judul, required String notes, List<String> partners = const []}) {
+  /// [handoverFrom] diisi kalau tugas hasil peralihan shift sebelumnya.
+  static String formatPerTaskReport({
+    String? judul,
+    required String notes,
+    List<String> partners = const [],
+    String? handoverFrom,
+  }) {
     final cleanNotes = notes.trim();
     final dasar = cleanNotes.isNotEmpty && cleanNotes != '-'
         ? cleanNotes
         : ((judul != null && judul.trim().isNotEmpty) ? judul.trim() : '');
     if (dasar.isEmpty) return '';
-    if (partners.isEmpty) return dasar;
 
+    final lines = <String>[dasar];
     final bersih = partners.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-    if (bersih.isEmpty) return dasar;
-    return '$dasar\nDikerjakan bersama ${bersih.join(', ')}';
+    if (bersih.isNotEmpty) {
+      lines.add('Dikerjakan bersama ${bersih.join(', ')}');
+    }
+    final dari = (handoverFrom ?? '').trim();
+    if (dari.isNotEmpty) {
+      lines.add('Pekerjaan belum selesai dari $dari');
+    }
+    return lines.join('\n');
   }
 
   /// Alasan kenapa tugas belum selesai: catatan teknisi, atau alasan serah
@@ -1735,7 +1754,8 @@ class DailyTaskService {
       for (int i = 0; i < completedTasks.length; i++) {
         final t = completedTasks[i];
         final jam = (t.jamSelesai != null && t.jamSelesai!.isNotEmpty) ? t.jamSelesai! : 'Selesai';
-        sb.writeln('${i + 1}. ${t.judul} (Selesai $jam)');
+        final handoverTag = t.isHandover ? ' (${handoverOriginLabel(t)})' : '';
+        sb.writeln('${i + 1}. ${t.judul}$handoverTag (Selesai $jam)');
       }
     }
 
@@ -1743,7 +1763,8 @@ class DailyTaskService {
       sb.writeln('');
       sb.writeln('Pekerjaan Belum Selesai :');
       for (final p in pendingTasks) {
-        sb.writeln('- ${p.judul} (Pending)');
+        final handoverTag = p.isHandover ? ' (${handoverOriginLabel(p)})' : '';
+        sb.writeln('- ${p.judul}$handoverTag (Pending)');
         // Alasan kenapa belum selesai ditulis di baris bawah, dalam kurung.
         final alasan = unfinishedReason(p);
         if (alasan != null) sb.writeln('  ($alasan)');
@@ -1817,7 +1838,7 @@ class DailyTaskService {
           final t = techTasks[i];
           final tags = <String>[
             if (t.isShared) 'bersama ${t.pesertaList.join(', ')}',
-            if (t.isHandover) 'lanjutan${t.handoverDari != null ? ' dari ${t.handoverDari}' : ''}',
+            if (t.isHandover) handoverOriginLabel(t),
           ];
           final suffix = tags.isEmpty ? '' : ' (${tags.join(', ')})';
           // Lokasi setelah judul, supaya teknisi tahu posnya dari share SPV.
@@ -1838,11 +1859,33 @@ class DailyTaskService {
     return sb.toString();
   }
 
-  /// Tugas yang pelaksananya teknisi cabang aktif. Dipakai SPV supaya rekap dan
-  /// hitungan satu cabang tidak kebawa tugas cabang lain.
+  /// Tugas yang pelaksananya teknisi cabang aktif, plus tiket error cabang ini
+  /// (termasuk yang dilaporkan admin pos atau ditangani langsung SPV).
+  /// Dipakai SPV supaya rekap dan hitungan satu cabang tidak kebawa tugas cabang lain.
   static List<DailyTaskModel> tasksForBranch(List<DailyTaskModel> tasks, {AppBranch? branch}) {
-    final techs = BranchService.instance.getTechnicians(branch: branch);
-    return tasks.where((t) => techs.contains(t.teknisiNama.trim())).toList();
+    final targetBranch = branch ?? BranchService.instance.currentBranch;
+    final techs = BranchService.instance.getTechnicians(branch: targetBranch);
+    final otherBranchTechs = <String>{
+      for (final b in AppBranch.values)
+        if (b != targetBranch) ...BranchService.instance.getTechnicians(branch: b).map((e) => e.trim().toLowerCase()),
+    };
+    final otherBranchSpvs = <String>{
+      for (final b in AppBranch.values)
+        if (b != targetBranch) b.defaultSpv.trim().toLowerCase(),
+    };
+
+    return tasks.where((t) {
+      final nama = t.teknisiNama.trim();
+      if (techs.contains(nama)) return true;
+      if (t.kategori == ErrorTicketService.kategori) {
+        final lower = nama.toLowerCase();
+        if (otherBranchTechs.contains(lower) || otherBranchSpvs.contains(lower)) {
+          return false;
+        }
+        return true;
+      }
+      return false;
+    }).toList();
   }
 
   /// Format rekapitulasi tim untuk SPV membagikan laporan harian seluruh teknisi
@@ -1895,7 +1938,7 @@ class DailyTaskService {
       }
     }
 
-    String lanjutanMark(DailyTaskModel t) => t.isHandover ? ' [lanjutan dari ${t.handoverDari}]' : '';
+    String lanjutanMark(DailyTaskModel t) => t.isHandover ? ' [${handoverOriginLabel(t)}]' : '';
 
     if (completed.isNotEmpty) {
       sb.writeln('\nSelesai (${completed.length}):');

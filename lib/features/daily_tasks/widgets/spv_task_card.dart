@@ -43,13 +43,13 @@ class SpvTaskCard extends StatelessWidget {
     final deskripsiText = task.deskripsi.trim();
     final hasDeskripsi = deskripsiText.isNotEmpty;
 
-    // Technician line: 'name · bersama X / dialihkan dari Y' (ink)
+    // Technician line: 'name · bersama X / pekerjaan belum selesai dari Y' (ink)
     final teknisiParts = [task.teknisiNama];
     if (task.peserta.trim().isNotEmpty) {
       teknisiParts.add('bersama ${task.peserta.trim()}');
     }
     if (task.handoverDari != null && task.handoverDari!.trim().isNotEmpty) {
-      teknisiParts.add('dialihkan dari ${task.handoverDari!.trim()}');
+      teknisiParts.add('pekerjaan belum selesai dari ${task.handoverDari!.trim()}');
     }
     final teknisiLine = teknisiParts.join(' · ');
 
@@ -196,53 +196,53 @@ class SpvTaskCard extends StatelessWidget {
                                 ],
                               )
                             else
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  Flexible(
-                                    child: Row(
+                              SizedBox(
+                                width: double.infinity,
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         const StatusMarker(status: TiketStatus.notStarted),
                                         const SizedBox(width: 6),
-                                        Flexible(
-                                          child: Text(
-                                            'Belum mulai',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontFamily: TiketType.fontFamily,
-                                              fontSize: 12,
-                                              color: colors.body,
-                                            ),
+                                        Text(
+                                          'Belum mulai',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: TiketType.fontFamily,
+                                            fontSize: 12,
+                                            color: colors.body,
                                           ),
                                         ),
                                       ],
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (onKerjakan != null) ...[
-                                        DailyTaskActionPill(
-                                          label: 'Kerjakan',
-                                          isPrimary: true,
-                                          onPressed: onKerjakan,
-                                        ),
-                                        if (onHandover != null) const SizedBox(width: 8),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (onKerjakan != null) ...[
+                                          DailyTaskActionPill(
+                                            label: 'Kerjakan',
+                                            isPrimary: true,
+                                            onPressed: onKerjakan,
+                                          ),
+                                          if (onHandover != null) const SizedBox(width: 8),
+                                        ],
+                                        if (onHandover != null)
+                                          DailyTaskActionPill(
+                                            label: 'Alihkan',
+                                            icon: Icons.swap_horiz_rounded,
+                                            isPrimary: false,
+                                            onPressed: onHandover,
+                                          ),
                                       ],
-                                      if (onHandover != null)
-                                        DailyTaskActionPill(
-                                          label: 'Alihkan',
-                                          icon: Icons.swap_horiz_rounded,
-                                          isPrimary: false,
-                                          onPressed: onHandover,
-                                        ),
-                                    ],
-                                  ),
-                                ],
+                                    ),
+                                  ],
+                                ),
                               ),
                           ],
                           if (isExpanded) ...[

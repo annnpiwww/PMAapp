@@ -610,7 +610,7 @@ class _TeknisiDailyTasksScreenState extends State<TeknisiDailyTasksScreen> {
                         isKhusus ? 'Tugas Khusus' : 'Maintenance',
                         if (task.tanggal != _todayStr()) _formatTaskDateBadge(task.tanggal),
                         if (task.isShared) 'Bersama ${task.pesertaList.join(', ')}',
-                        if (task.isHandover) 'Lanjutan dari ${task.handoverDari ?? '-'}',
+                        if (task.isHandover) DailyTaskService.handoverOriginLabel(task, capitalize: true),
                       ].where((e) => e.trim().isNotEmpty).toList();
 
                       return TiketRow(
@@ -690,7 +690,7 @@ class _TeknisiDailyTasksScreenState extends State<TeknisiDailyTasksScreen> {
                       final task = _openTasks[index];
                       final lastLog = task.handoverList.isNotEmpty ? task.handoverList.last : null;
                       final asal = lastLog != null
-                          ? 'Dilepas ${task.handoverDari ?? '-'}${lastLog.alasan.isNotEmpty ? ' · ${lastLog.alasan}' : ''}'
+                          ? '${DailyTaskService.handoverOriginLabel(task, capitalize: true)}${lastLog.alasan.isNotEmpty ? ' · ${lastLog.alasan}' : ''}'
                           : 'Dari shift sebelumnya';
 
                       return TiketRow(

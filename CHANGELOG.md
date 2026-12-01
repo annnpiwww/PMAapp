@@ -2,6 +2,21 @@
 
 Semua pembaruan, perbaikan bug, dan penambahan fitur aplikasi **BSS Parking TimeMark** dicatat secara kronologis di dokumen ini.
 
+## [2.0.146+2159] - 2026-12-01
+
+### 🎯 Fitur
+- SPV bisa langsung mengambil dan menyelesaikan tiket laporan error (dari banner alarm, detail lokasi Map, maupun layar Daily Task SPV) jika tidak ada teknisi yang tersedia.
+- Daftar pekerjaan belum selesai yang tersinkron dari Daily Task pada form Handover & Laporan Pulang kini terkunci (switch dan daftar tugas tidak bisa diubah/dihapus; teknisi wajib mengisi alasan per tugas).
+
+### 🐛 Perbaikan
+- Peralihan tugas oleh SPV sekarang mencatat nama teknisi pemilik sebelumnya (bukan nama SPV) sebagai asal peralihan.
+- Label peralihan tugas di semua laporan WA (Absen Pulang, laporan selesai per tugas, Briefing Pagi, Rekap SPV) serta kartu Daily Task diganti menjadi "pekerjaan belum selesai dari <nama teknisi sebelumnya>".
+
+### 🚀 Rilis
+- Wajib update untuk semua cabang (arm64 dan arm32).
+
+---
+
 ## [2.0.145+2158] - 2026-11-28
 
 ### 🎯 Fitur

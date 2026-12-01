@@ -112,7 +112,7 @@ void main() {
         ),
         child: Scaffold(
           backgroundColor: isDark ? AppColors.darkBackground : AppColors.background,
-          body: Padding(
+          body: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
             child: Align(
               alignment: Alignment.topCenter,

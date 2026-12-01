@@ -30,6 +30,8 @@ class DailyPulangBottomSheet extends StatefulWidget {
 class _DailyPulangBottomSheetState extends State<DailyPulangBottomSheet> {
   final _selesaiCtrl = TextEditingController();
   final _belumCtrl = TextEditingController();
+  final Map<String, TextEditingController> _lockedReasonCtrls = {};
+  List<DailyTaskModel> _lockedPendingTasks = [];
 
   String? _selectedNextShift;
   bool _adaPekerjaanBelum = false;
@@ -72,10 +74,39 @@ class _DailyPulangBottomSheetState extends State<DailyPulangBottomSheet> {
       }
     }
 
+    // Kunci segera dari cache lokal agar daftar tugas belum selesai tidak bisa diubah
+    // bahkan sebelum sinkronisasi server selesai.
+    final currentUser = AuthRepository.instance.currentUser;
+    if (currentUser != null) {
+      final cachedPending = DailyTaskService.getCachedTasksLocally()
+          .where((t) => !t.isCompleted && DailyTaskService.isAssignedTo(t, currentUser.nama))
+          .toList();
+      if (cachedPending.isNotEmpty) {
+        _syncLockedPendingTasks(cachedPending);
+      }
+    }
+
     // Auto-fill dari Daily Task hari ini
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _autoFillFromDailyTasks(force: !isHandoverToday);
     });
+  }
+
+  static String _formatPendingTaskTitle(DailyTaskModel t) {
+    final posMeta = t.isHandover
+        ? '${t.posName}, ${DailyTaskService.handoverOriginLabel(t)}'
+        : t.posName;
+    return '${t.judul} ($posMeta)';
+  }
+
+  static String _formatCompletedTaskLine(DailyTaskModel t, int index) {
+    final handoverStr = t.isHandover
+        ? ' (${DailyTaskService.handoverOriginLabel(t)})'
+        : '';
+    final timeStr = (t.jamSelesai != null && t.jamSelesai!.isNotEmpty)
+        ? ' (Selesai ${t.jamSelesai})'
+        : '';
+    return '${index + 1}. ${t.judul}$handoverStr$timeStr';
   }
 
   static String _formatUnfinishedTaskPrefill(List<DailyTaskModel> tasks) {
@@ -83,19 +114,54 @@ class _DailyPulangBottomSheetState extends State<DailyPulangBottomSheet> {
     for (int i = 0; i < tasks.length; i++) {
       final t = tasks[i];
       final reason = DailyTaskService.unfinishedReason(t) ?? '';
-      buffer.writeln('${i + 1}. ${t.judul} (${t.posName})');
+      buffer.writeln('${i + 1}. ${_formatPendingTaskTitle(t)}');
       buffer.writeln('Alasan: $reason');
     }
     return buffer.toString().trim();
+  }
+
+  void _syncLockedPendingTasks(List<DailyTaskModel> pending) {
+    final savedReasonsByTitle = <String, String>{};
+    if (_belumCtrl.text.trim().isNotEmpty) {
+      for (final item in WhatsAppReportService.parseUnfinishedJobs(_belumCtrl.text)) {
+        if (item.hasReason) {
+          savedReasonsByTitle[item.judul.trim().toLowerCase()] = item.combinedReason;
+        }
+      }
+    }
+
+    final nextIds = pending.map((t) => t.id).toSet();
+    final staleIds = _lockedReasonCtrls.keys.where((id) => !nextIds.contains(id)).toList();
+    for (final id in staleIds) {
+      _lockedReasonCtrls.remove(id)?.dispose();
+    }
+
+    for (final t in pending) {
+      if (!_lockedReasonCtrls.containsKey(t.id)) {
+        final formattedTitle = _formatPendingTaskTitle(t).trim().toLowerCase();
+        final plainTitle = '${t.judul} (${t.posName})'.trim().toLowerCase();
+        final initialReason = savedReasonsByTitle[formattedTitle] ??
+            savedReasonsByTitle[plainTitle] ??
+            DailyTaskService.unfinishedReason(t) ??
+            '';
+        _lockedReasonCtrls[t.id] = TextEditingController(text: initialReason);
+      }
+    }
+
+    _lockedPendingTasks = pending;
+    if (pending.isNotEmpty) {
+      _adaPekerjaanBelum = true;
+      _belumCtrl.text = _formatUnfinishedTaskPrefill(pending);
+    }
   }
 
   Future<void> _autoFillFromDailyTasks({bool force = false}) async {
     final user = AuthRepository.instance.currentUser;
     if (user == null) return;
 
-    if (!force && _selesaiCtrl.text.trim().isNotEmpty && _selesaiCtrl.text.trim() != '-') {
-      return;
-    }
+    final overwriteSelesai = force ||
+        _selesaiCtrl.text.trim().isEmpty ||
+        _selesaiCtrl.text.trim() == '-';
 
     final now = DateTime.now();
     final todayStr =
@@ -110,42 +176,35 @@ class _DailyPulangBottomSheetState extends State<DailyPulangBottomSheet> {
       );
 
       final completed = tasks.where((t) => t.isCompleted).toList();
-      final pending = tasks.where((t) => !t.isCompleted).toList();
+      final pending = tasks
+          .where((t) => !t.isCompleted && DailyTaskService.isAssignedTo(t, user.nama))
+          .toList();
 
-      if (completed.isNotEmpty) {
+      if (completed.isNotEmpty && overwriteSelesai) {
         final buffer = StringBuffer();
         for (int i = 0; i < completed.length; i++) {
-          final t = completed[i];
-          final timeStr = (t.jamSelesai != null && t.jamSelesai!.isNotEmpty) ? ' (Selesai ${t.jamSelesai})' : '';
-          buffer.writeln('${i + 1}. ${t.judul}$timeStr');
+          buffer.writeln(_formatCompletedTaskLine(completed[i], i));
         }
         _selesaiCtrl.text = buffer.toString().trim();
       }
 
-      if (pending.isNotEmpty) {
-        _adaPekerjaanBelum = true;
-        _belumCtrl.text = _formatUnfinishedTaskPrefill(pending);
-      }
-
+      _syncLockedPendingTasks(pending);
       _syncedCompletedCount = completed.length;
     } catch (_) {
       // Fallback local cache jika offline di basement
-      final cached = DailyTaskService.getCachedTasksLocally();
+      final cached = DailyTaskService.getCachedTasksLocally()
+          .where((t) => DailyTaskService.isAssignedTo(t, user.nama))
+          .toList();
       final completed = cached.where((t) => t.isCompleted).toList();
       final pending = cached.where((t) => !t.isCompleted).toList();
-      if (completed.isNotEmpty) {
+      if (completed.isNotEmpty && overwriteSelesai) {
         final buffer = StringBuffer();
         for (int i = 0; i < completed.length; i++) {
-          final t = completed[i];
-          final timeStr = (t.jamSelesai != null && t.jamSelesai!.isNotEmpty) ? ' (Selesai ${t.jamSelesai})' : '';
-          buffer.writeln('${i + 1}. ${t.judul}$timeStr');
+          buffer.writeln(_formatCompletedTaskLine(completed[i], i));
         }
         _selesaiCtrl.text = buffer.toString().trim();
       }
-      if (pending.isNotEmpty) {
-        _adaPekerjaanBelum = true;
-        _belumCtrl.text = _formatUnfinishedTaskPrefill(pending);
-      }
+      _syncLockedPendingTasks(pending);
       _syncedCompletedCount = completed.length;
     } finally {
       if (mounted) {
@@ -158,6 +217,10 @@ class _DailyPulangBottomSheetState extends State<DailyPulangBottomSheet> {
   void dispose() {
     _selesaiCtrl.dispose();
     _belumCtrl.dispose();
+    for (final ctrl in _lockedReasonCtrls.values) {
+      ctrl.dispose();
+    }
+    _lockedReasonCtrls.clear();
     super.dispose();
   }
 
@@ -183,9 +246,26 @@ class _DailyPulangBottomSheetState extends State<DailyPulangBottomSheet> {
       return;
     }
 
-    // Validasi 3: Jika toggle belum selesai aktif, teks tidak boleh kosong dan wajib ada alasan
+    // Validasi 3: Jika ada tugas pending terkunci atau toggle aktif, wajib ada alasan
     String savedBelum = '-';
-    if (_adaPekerjaanBelum) {
+    if (_lockedPendingTasks.isNotEmpty) {
+      final buffer = StringBuffer();
+      for (int i = 0; i < _lockedPendingTasks.length; i++) {
+        final t = _lockedPendingTasks[i];
+        final reason = (_lockedReasonCtrls[t.id]?.text ?? '').trim();
+        if (reason.isEmpty || reason == '-') {
+          HapticFeedback.heavyImpact();
+          setState(() {
+            _errorMessage = 'Tulis alasan kenapa belum selesai untuk: ${t.judul}';
+          });
+          return;
+        }
+        buffer.writeln('${i + 1}. ${_formatPendingTaskTitle(t)}');
+        buffer.writeln('Alasan: $reason');
+      }
+      savedBelum = buffer.toString().trim();
+      _belumCtrl.text = savedBelum;
+    } else if (_adaPekerjaanBelum) {
       final belumText = _belumCtrl.text.trim();
       if (belumText.isEmpty) {
         HapticFeedback.heavyImpact();
@@ -496,7 +576,7 @@ class _DailyPulangBottomSheetState extends State<DailyPulangBottomSheet> {
               ),
               const SizedBox(height: 14),
 
-              // 3. Pekerjaan Belum Selesai (Toggle)
+              // 3. Pekerjaan Belum Selesai (Toggle — terkunci jika ada pending dari Daily Task)
               Row(
                 children: [
                   Expanded(
@@ -511,25 +591,127 @@ class _DailyPulangBottomSheetState extends State<DailyPulangBottomSheet> {
                     ),
                   ),
                   Switch(
-                    value: _adaPekerjaanBelum,
+                    value: _lockedPendingTasks.isNotEmpty ? true : _adaPekerjaanBelum,
                     activeThumbColor: colors.white,
                     activeTrackColor: colors.primary,
                     inactiveThumbColor: colors.mute,
                     inactiveTrackColor: colors.soft,
                     trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
-                    onChanged: (val) {
-                      HapticFeedback.selectionClick();
-                      setState(() {
-                        _adaPekerjaanBelum = val;
-                        if (!val) {
-                          _belumCtrl.clear();
-                        }
-                      });
-                    },
+                    onChanged: _lockedPendingTasks.isNotEmpty
+                        ? null
+                        : (val) {
+                            HapticFeedback.selectionClick();
+                            setState(() {
+                              _adaPekerjaanBelum = val;
+                              if (!val) {
+                                _belumCtrl.clear();
+                              }
+                            });
+                          },
                   ),
                 ],
               ),
-              if (_adaPekerjaanBelum) ...[
+              if (_lockedPendingTasks.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(Icons.lock_outline_rounded, size: 14, color: colors.body),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Daftar tugas terkunci dari Daily Task (tidak bisa diubah/dihapus). Isi alasan tiap tugas.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: colors.body,
+                          fontFamily: 'Figtree',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                for (int i = 0; i < _lockedPendingTasks.length; i++) ...[
+                  () {
+                    final task = _lockedPendingTasks[i];
+                    final reasonCtrl = _lockedReasonCtrls.putIfAbsent(
+                      task.id,
+                      () => TextEditingController(
+                        text: DailyTaskService.unfinishedReason(task) ?? '',
+                      ),
+                    );
+                    return Container(
+                      width: double.infinity,
+                      margin: EdgeInsets.only(
+                        bottom: i < _lockedPendingTasks.length - 1 ? 10 : 0,
+                      ),
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                      decoration: BoxDecoration(
+                        color: colors.soft,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: colors.hairline),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${i + 1}. ${_formatPendingTaskTitle(task)}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: colors.ink,
+                              fontFamily: 'Figtree',
+                              height: 1.35,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            key: Key('locked_pending_reason_${task.id}'),
+                            controller: reasonCtrl,
+                            maxLines: 2,
+                            minLines: 1,
+                            maxLength: 300,
+                            buildCounter: (context, {required currentLength, required isFocused, maxLength}) => null,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: colors.ink,
+                              fontFamily: 'Figtree',
+                              fontWeight: FontWeight.w600,
+                              height: 1.35,
+                            ),
+                            decoration: InputDecoration(
+                              filled: true,
+                              fillColor: colors.dialog,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              hintText: 'Tulis alasan kenapa belum selesai...',
+                              hintStyle: TextStyle(
+                                fontSize: 12,
+                                color: colors.mute,
+                                fontFamily: 'Figtree',
+                              ),
+                              border: UnderlineInputBorder(
+                                borderSide: BorderSide(color: colors.body, width: 1.5),
+                              ),
+                              enabledBorder: UnderlineInputBorder(
+                                borderSide: BorderSide(color: colors.body, width: 1.5),
+                              ),
+                              focusedBorder: UnderlineInputBorder(
+                                borderSide: BorderSide(color: colors.primary, width: 2.0),
+                              ),
+                            ),
+                            onChanged: (_) {
+                              if (_errorMessage != null) {
+                                setState(() => _errorMessage = null);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  }(),
+                ],
+              ] else if (_adaPekerjaanBelum) ...[
                 const SizedBox(height: 8),
                 TextField(
                   controller: _belumCtrl,
