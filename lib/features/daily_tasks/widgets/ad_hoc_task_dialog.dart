@@ -91,10 +91,13 @@ class _AdHocTaskDialogState extends State<AdHocTaskDialog> {
   String? _penanggungJawab;
   final List<String> _pendamping = [];
 
+  late final bool _allowErrorMode;
+
   @override
   void initState() {
     super.initState();
-    _mode = widget.startInErrorMode ? 'error' : 'kerjaan';
+    _allowErrorMode = ErrorTicketService.isEnabledForCurrentBranch;
+    _mode = (_allowErrorMode && widget.startInErrorMode) ? 'error' : 'kerjaan';
     final awal = widget.lokasiAwal;
     _posId = (awal != null && widget.lokasiOptions.any((p) => p.posId == awal.posId))
         ? awal.posId
@@ -390,7 +393,9 @@ class _AdHocTaskDialogState extends State<AdHocTaskDialog> {
                           ),
                           const SizedBox(height: 2.0),
                           Text(
-                            'Kerjaan dadakan atau laporan error dari grup',
+                            _allowErrorMode
+                                ? 'Kerjaan dadakan atau laporan error dari grup'
+                                : 'Catat kerjaan dadakan di luar daftar harian',
                             style: TextStyle(
                               fontFamily: TiketType.fontFamily,
                               fontSize: 13.0,
@@ -419,28 +424,30 @@ class _AdHocTaskDialogState extends State<AdHocTaskDialog> {
 
               const SizedBox(height: 16.0),
 
-              // Segmented control: 'Kerjaan' | 'Laporan error'
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: pad),
-                child: TiketSegmented<String>(
-                  options: const [
-                    ('kerjaan', 'Kerjaan'),
-                    ('error', 'Laporan error'),
-                  ],
-                  selected: _mode,
-                  onChanged: _saving
-                      ? (_) {}
-                      : (val) {
-                          setState(() {
-                            _mode = val;
-                            _inlineError = null;
-                            _triedSubmit = false;
-                          });
-                        },
+              if (_allowErrorMode) ...[
+                // Segmented control: 'Kerjaan' | 'Laporan error'
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: pad),
+                  child: TiketSegmented<String>(
+                    options: const [
+                      ('kerjaan', 'Kerjaan'),
+                      ('error', 'Laporan error'),
+                    ],
+                    selected: _mode,
+                    onChanged: _saving
+                        ? (_) {}
+                        : (val) {
+                            setState(() {
+                              _mode = val;
+                              _inlineError = null;
+                              _triedSubmit = false;
+                            });
+                          },
+                  ),
                 ),
-              ),
 
-              const SizedBox(height: 16.0),
+                const SizedBox(height: 16.0),
+              ],
 
               // Form body
               Flexible(

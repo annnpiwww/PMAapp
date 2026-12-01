@@ -159,6 +159,14 @@ class _MaintenanceLocationDetailScreenState
   }
 
   Future<void> _loadErrorTickets() async {
+    if (!ErrorTicketService.isEnabledForCurrentBranch) {
+      if (mounted && _errorTickets.isNotEmpty) {
+        setState(() {
+          _errorTickets = [];
+        });
+      }
+      return;
+    }
     try {
       final loader = widget.errorTicketsLoader ?? ErrorTicketService.fetchOpen;
       final tickets = await loader();

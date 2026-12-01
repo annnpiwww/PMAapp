@@ -69,7 +69,7 @@ class ErrorAlarmService {
     _isTicking = true;
     try {
       final user = AuthRepository.instance.currentUser ?? StorageService.getUser();
-      if (user == null) {
+      if (user == null || !ErrorTicketService.isEnabledForCurrentBranch) {
         _openErrors.value = <DailyTaskModel>[];
         _ringing.value = false;
         _notifiedIds.clear();

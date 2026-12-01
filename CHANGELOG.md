@@ -2,6 +2,16 @@
 
 Semua pembaruan, perbaikan bug, dan penambahan fitur aplikasi **BSS Parking TimeMark** dicatat secara kronologis di dokumen ini.
 
+## [2.0.147+2160] - 2026-12-01
+
+### 🎯 Fitur
+- Fitur Laporan Error (tombol SPV, tab Catat Kerjaan, section Detail Lokasi, polling alarm latar belakang, dan catatan Apa yang Baru) kini khusus aktif di cabang KC Manado dan disembunyikan untuk KC Bali serta HO Makassar.
+
+### 🚀 Rilis
+- Wajib update untuk semua cabang (arm64 dan arm32) lewat in-app updater.
+
+---
+
 ## [2.0.146+2159] - 2026-12-01
 
 ### 🎯 Fitur

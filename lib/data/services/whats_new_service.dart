@@ -1,5 +1,7 @@
 import 'package:package_info_plus/package_info_plus.dart';
 
+import 'branch_service.dart';
+import 'error_ticket_service.dart';
 import 'storage_service.dart';
 
 /// Isi layar "Apa yang baru" untuk satu rilis.
@@ -30,17 +32,35 @@ class WhatsNewService {
 
   /// Diisi ulang tiap versi naik, bareng bump di pubspec.yaml.
   static const WhatsNewRelease current = WhatsNewRelease(
-    version: '2.0.146',
+    version: '2.0.147',
     date: '1 Desember 2026',
     features: [
-      'SPV kini bisa langsung mengambil dan menyelesaikan laporan error jika tidak ada teknisi yang tersedia',
-      'Daftar pekerjaan belum selesai dari Daily Task di Laporan Pulang dikunci agar tidak bisa diubah atau dihapus (teknisi cukup isi alasannya)',
+      'Fitur Laporan Error kini khusus aktif di cabang KC Manado (disembunyikan di KC Bali dan HO Makassar)',
+      'Daftar pekerjaan belum selesai dari Daily Task di Laporan Pulang terkunci agar tidak bisa diubah atau dihapus',
     ],
     aiNote: null,
     mapNote: null,
     bugfix:
-        'Peralihan tugas kini mencatat nama teknisi sebelumnya (bukan nama SPV) dan tampil dengan label "pekerjaan belum selesai dari ..." di laporan WA maupun kartu tugas',
+        'Sinkronisasi latar belakang lebih hemat kuota per cabang dan peralihan tugas mencatat nama teknisi sebelumnya',
   );
+
+  /// Rilis yang disesuaikan dengan cabang aktif (fitur laporan error hanya KC Manado).
+  static WhatsNewRelease forBranch(AppBranch branch) {
+    if (ErrorTicketService.isEnabledForBranch(branch)) {
+      return current;
+    }
+    return WhatsNewRelease(
+      version: current.version,
+      date: current.date,
+      features: const [
+        'Tampilan Daily Task, Catat Kerjaan, dan Detail Lokasi kini lebih bersih khusus operasional cabang',
+        'Daftar pekerjaan belum selesai dari Daily Task di Laporan Pulang terkunci agar tidak bisa diubah atau dihapus',
+      ],
+      aiNote: current.aiNote,
+      mapNote: current.mapNote,
+      bugfix: current.bugfix,
+    );
+  }
 
   /// `seen` kosong berarti aplikasi belum pernah mencatat versi di perangkat ini.
   /// Di kondisi itu layar hanya boleh muncul kalau memang hasil menimpa
@@ -73,6 +93,6 @@ class WhatsNewService {
       isUpdate: isUpdate,
     );
     await StorageService.setString(_keySeenVersion, stamp);
-    return show ? current : null;
+    return show ? forBranch(BranchService.instance.currentBranch) : null;
   }
 }

@@ -23,6 +23,12 @@ enum ErrorAssignMode {
 class ErrorTicketService {
   static const kategori = 'error';
 
+  /// Fitur laporan error hanya aktif di cabang KC Manado.
+  static bool isEnabledForBranch(AppBranch branch) => branch == AppBranch.manado;
+
+  static bool get isEnabledForCurrentBranch =>
+      isEnabledForBranch(BranchService.instance.currentBranch);
+
   /// Buat tiket error berdasarkan mode penugasan SPV.
   /// - [semuaTeknisi]: dibuat dengan owner = pelapor lalu langsung dilepas ke open list.
   /// - [tunjuk]: owner = penanggungJawab, peserta = pendamping.
@@ -110,6 +116,7 @@ class ErrorTicketService {
   /// Server: GET `rest/v1/<tasksTable>?kategori=eq.error&status=eq.pending`, filtered to `isOpenHandover`.
   /// Offline: return last successful server result if available, else filter DailyTaskService local cache.
   static Future<List<DailyTaskModel>> fetchOpen() async {
+    if (!isEnabledForCurrentBranch) return const <DailyTaskModel>[];
     try {
       final uri = Uri.parse('${DailyTaskService.baseUrl}/rest/v1/${DailyTaskService.tasksTable}').replace(
         queryParameters: {
@@ -325,7 +332,7 @@ class ErrorTicketService {
   }
 
   static Future<void> syncSheetOpen(DailyTaskModel task) async {
-    if (BranchService.instance.currentBranch != AppBranch.manado) return;
+    if (!isEnabledForCurrentBranch) return;
     if (task.kategori != kategori) return;
     if (task.id.startsWith('local_')) return;
 
@@ -338,7 +345,7 @@ class ErrorTicketService {
   }
 
   static Future<void> syncSheetDone(DailyTaskModel task, {required DateTime selesai}) async {
-    if (BranchService.instance.currentBranch != AppBranch.manado) return;
+    if (!isEnabledForCurrentBranch) return;
     if (task.kategori != kategori) return;
 
     try {

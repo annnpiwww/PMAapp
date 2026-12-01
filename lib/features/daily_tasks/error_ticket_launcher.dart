@@ -70,6 +70,10 @@ class ErrorTicketLauncher {
   }
 
   static Future<void> openById(String? taskId) async {
+    if (!ErrorTicketService.isEnabledForCurrentBranch) {
+      pendingTaskId = null;
+      return;
+    }
     final nav = AuthRepository.navigatorKey.currentState;
     final user = AuthRepository.instance.currentUser;
     final cleanId = taskId?.trim() ?? '';

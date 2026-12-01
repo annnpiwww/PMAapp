@@ -1650,6 +1650,7 @@ class _SpvTaskDispatcherScreenState extends State<SpvTaskDispatcherScreen> {
   }
 
   Future<void> _handleLaporanError(TiketColors colors) async {
+    if (!ErrorTicketService.isEnabledForCurrentBranch) return;
     final user = AuthRepository.instance.currentUser;
     if (user == null) return;
     final res = await AdHocTaskDialog.show(
@@ -1722,6 +1723,7 @@ class _SpvTaskDispatcherScreenState extends State<SpvTaskDispatcherScreen> {
 
     final mediaQuery = MediaQuery.of(context);
     final fitsFullPill = mediaQuery.size.width >= 390 && mediaQuery.textScaler.scale(14) <= 14;
+    final showLaporanError = ErrorTicketService.isEnabledForCurrentBranch;
 
     return Scaffold(
       backgroundColor: colors.canvas,
@@ -1729,31 +1731,33 @@ class _SpvTaskDispatcherScreenState extends State<SpvTaskDispatcherScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (fitsFullPill)
-              Container(
-                decoration: BoxDecoration(
-                  color: colors.canvas,
-                  borderRadius: BorderRadius.circular(28),
-                ),
-                child: TiketPill(
-                  label: 'Laporan Error',
-                  icon: Icons.report_problem_outlined,
-                  kind: TiketPillKind.secondary,
+            if (showLaporanError) ...[
+              if (fitsFullPill)
+                Container(
+                  decoration: BoxDecoration(
+                    color: colors.canvas,
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: TiketPill(
+                    label: 'Laporan Error',
+                    icon: Icons.report_problem_outlined,
+                    kind: TiketPillKind.secondary,
+                    height: 56,
+                    onPressed: () => _handleLaporanError(colors),
+                  ),
+                )
+              else
+                SizedBox(
+                  width: 56,
                   height: 56,
-                  onPressed: () => _handleLaporanError(colors),
+                  child: TiketIconButton(
+                    icon: Icons.report_problem_outlined,
+                    semanticLabel: 'Laporan Error',
+                    onPressed: () => _handleLaporanError(colors),
+                  ),
                 ),
-              )
-            else
-              SizedBox(
-                width: 56,
-                height: 56,
-                child: TiketIconButton(
-                  icon: Icons.report_problem_outlined,
-                  semanticLabel: 'Laporan Error',
-                  onPressed: () => _handleLaporanError(colors),
-                ),
-              ),
-            const SizedBox(width: 12),
+              const SizedBox(width: 12),
+            ],
             Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(28),
@@ -1934,7 +1938,7 @@ class _SpvTaskDispatcherScreenState extends State<SpvTaskDispatcherScreen> {
                         final isErrorTask = t.kategori == ErrorTicketService.kategori;
                         final currentUser = AuthRepository.instance.currentUser;
                         final isAssignedToMe = currentUser != null && DailyTaskService.isAssignedTo(t, currentUser.nama);
-                        final canKerjakan = isErrorTask && !t.isCompleted;
+                        final canKerjakan = ErrorTicketService.isEnabledForCurrentBranch && isErrorTask && !t.isCompleted;
 
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 8),

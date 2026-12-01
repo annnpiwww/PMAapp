@@ -598,12 +598,15 @@ class _MaintenanceMapScreenState extends State<MaintenanceMapScreen>
 
     final locations = LocationService.getLocationsByBranch(_branch);
     final monthFuture = MaintenanceLogService.fetchMonth(_selectedMonth, branch: _branch);
-    final errorFuture = ErrorTicketService.fetchOpen()
-        .then((open) => ErrorTicketService.openPosNames(open))
-        .catchError((e) {
-          debugPrint('[MaintenanceMapScreen] fetchOpen error: $e');
-          return _errorPosNames;
-        });
+    final errorFuture = (ErrorTicketService.isEnabledForCurrentBranch &&
+            ErrorTicketService.isEnabledForBranch(_branch))
+        ? ErrorTicketService.fetchOpen()
+            .then((open) => ErrorTicketService.openPosNames(open))
+            .catchError((e) {
+              debugPrint('[MaintenanceMapScreen] fetchOpen error: $e');
+              return _errorPosNames;
+            })
+        : Future<Set<String>>.value(const <String>{});
 
     final result = await monthFuture;
     final newErrorPosNames = await errorFuture;
@@ -639,12 +642,15 @@ class _MaintenanceMapScreenState extends State<MaintenanceMapScreen>
   Future<void> _silentRefresh() async {
     final locations = LocationService.getLocationsByBranch(_branch);
     final monthFuture = MaintenanceLogService.fetchMonth(_selectedMonth, branch: _branch);
-    final errorFuture = ErrorTicketService.fetchOpen()
-        .then((open) => ErrorTicketService.openPosNames(open))
-        .catchError((e) {
-          debugPrint('[MaintenanceMapScreen] silentRefresh fetchOpen error: $e');
-          return _errorPosNames;
-        });
+    final errorFuture = (ErrorTicketService.isEnabledForCurrentBranch &&
+            ErrorTicketService.isEnabledForBranch(_branch))
+        ? ErrorTicketService.fetchOpen()
+            .then((open) => ErrorTicketService.openPosNames(open))
+            .catchError((e) {
+              debugPrint('[MaintenanceMapScreen] silentRefresh fetchOpen error: $e');
+              return _errorPosNames;
+            })
+        : Future<Set<String>>.value(const <String>{});
 
     final result = await monthFuture;
     final newErrorPosNames = await errorFuture;
